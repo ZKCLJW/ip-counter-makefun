@@ -12,9 +12,10 @@ and writes the count of distinct addresses to `/output/<id>.out`. One
 address per line, empty lines ignored; a last line without a trailing LF
 still counts.
 
-Method: a single pass over the file's bytes folds each dotted-decimal
-address into one 32-bit number (each octet shifts in left to right), the
-numbers are sorted, and the distinct runs are counted. Two lines name the
+Method: the file is scanned line by line with the buffer's own fast search
+for each LF, each dotted-decimal address is folded into one 32-bit number
+(each octet shifts in left to right), the numbers are sorted, and the
+distinct runs are counted. Two lines name the
 same address exactly when they are the same text, so equal 32-bit numbers
 are equal addresses — including `0.0.0.0` and `255.255.255.255`, which no
 sentinel value can swallow.

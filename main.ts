@@ -3,13 +3,14 @@
 // Reads the case's list from /input/<id>.in (the only file in /input) and
 // writes the count of distinct addresses to /output/<id>.out.
 //
-// Method: one pass over the file's bytes folds every dotted-decimal address
-// into a single 32-bit number (octet values shift in left to right), the
-// numbers are sorted, and the distinct runs are counted. Empty lines carry
-// no digits, so they are skipped; a last line without a trailing LF still
-// counts. Two lines name the same address exactly when they are the same
-// text, so equal 32-bit numbers are equal addresses, including 0.0.0.0 and
-// 255.255.255.255. Node.js standard library only; no network; deterministic.
+// Method: scan the file line by line with the buffer's own fast search for
+// each LF, fold every dotted-decimal address into a single 32-bit number
+// (octet values shift in left to right), sort the numbers, and count the
+// distinct runs. Empty lines carry no bytes between their LFs, so they are
+// skipped; a last line without a trailing LF still counts. Two lines name
+// the same address exactly when they are the same text, so equal 32-bit
+// numbers are equal addresses, including 0.0.0.0 and 255.255.255.255. Node.js
+// standard library only; no network; deterministic.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const inputDir = "/input";
@@ -27,34 +28,29 @@ if (inName === undefined) {
   // file can hold at most floor(len / 8) + 1 addresses.
   const nums = new Uint32Array(Math.floor(buf.length / 8) + 1);
   let n = 0;
-  let val = 0; // current octet value
-  let acc = 0; // address built so far (octets shifted in)
-  let has = false; // current line holds any digit
-
-  for (let i = 0; i < buf.length; i++) {
-    const c = buf[i];
-    if (c === 46) {
-      // '.': fold the finished octet into the address.
-      acc = (acc << 8) | val;
-      val = 0;
-      has = true;
-    } else if (c === 10) {
-      // LF: finish the line; skip it when it held no digits (empty line).
-      if (has) {
-        nums[n++] = ((acc << 8) | val) >>> 0;
+  let start = 0;
+  for (;;) {
+    const lf = buf.indexOf(10, start);
+    const end = lf === -1 ? buf.length : lf;
+    if (end > start) {
+      // One non-empty line: fold its four octets into one 32-bit number.
+      let acc = 0;
+      let val = 0;
+      for (let i = start; i < end; i++) {
+        const c = buf[i];
+        if (c === 46) {
+          // '.': fold the finished octet into the address.
+          acc = (acc << 8) | val;
+          val = 0;
+        } else {
+          // Digit: accumulate the octet value.
+          val = val * 10 + (c - 48);
+        }
       }
-      val = 0;
-      acc = 0;
-      has = false;
-    } else {
-      // Digit: accumulate the octet value.
-      val = val * 10 + (c - 48);
-      has = true;
+      nums[n++] = ((acc << 8) | val) >>> 0;
     }
-  }
-  // Last line without a trailing LF still counts.
-  if (has) {
-    nums[n++] = ((acc << 8) | val) >>> 0;
+    if (lf === -1) break;
+    start = lf + 1;
   }
 
   const view = nums.subarray(0, n);
